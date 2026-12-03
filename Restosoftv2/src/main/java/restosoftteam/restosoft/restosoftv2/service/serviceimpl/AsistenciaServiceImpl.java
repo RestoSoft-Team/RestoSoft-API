@@ -35,7 +35,8 @@ public class AsistenciaServiceImpl implements AsistenciaService {
     private final EmpresaUsuarioRepository empresaUsuarioRepository;
     private final AsistenciaMapper asistenciaMapper;
 
-    private static final long SEGUNDOS_ANTI_DUPLICADO = 10;
+    /** Ventana anti-duplicado: con 10s se podía alternar entrada/salida cada 11 segundos. */
+    private static final long SEGUNDOS_ANTI_DUPLICADO = 30;
 
     // ─────────────────────────────────────────────
     // FLUJO MANUAL (panel admin, asistencia.html) — SIN CAMBIOS

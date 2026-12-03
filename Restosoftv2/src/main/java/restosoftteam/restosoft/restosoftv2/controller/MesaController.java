@@ -11,7 +11,6 @@ import restosoftteam.restosoft.restosoftv2.service.MesaService;
 
 import java.util.List;
 
-@CrossOrigin(origins = "*")
 @RestController
 @RequestMapping("/api/mesas")
 @RequiredArgsConstructor
@@ -20,8 +19,8 @@ public class MesaController {
     private final MesaService mesaService;
 
     @PutMapping("/{idMesaA}/{idMesaB}")
-    public ResponseEntity<MesaResponse> intercambioMesa (@PathVariable Integer idMesaA, @PathVariable Integer idMesaB) {
-        mesaService.intercambiarUbicacionMesa(idMesaA, idMesaB);
+    public ResponseEntity<MesaResponse> intercambioMesa (@PathVariable Integer idMesaA, @PathVariable Integer idMesaB, @IdEmpresa Integer idEmpresa) {
+        mesaService.intercambiarUbicacionMesa(idMesaA, idMesaB, idEmpresa);
         return ResponseEntity.ok().build();
     }
     @GetMapping

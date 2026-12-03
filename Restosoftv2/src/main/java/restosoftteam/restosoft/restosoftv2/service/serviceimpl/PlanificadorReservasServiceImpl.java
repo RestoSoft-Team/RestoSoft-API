@@ -52,7 +52,8 @@ public class PlanificadorReservasServiceImpl {
                 Map<String, String> payload = new HashMap<>();
                 payload.put("tipo", "MESA_RESERVADA");
                 payload.put("idMesa", mesa.getId().toString());
-                messagingTemplate.convertAndSend("/topic/cocina", payload);
+                // Tópico WebSocket por empresa: antes todos los restaurantes compartían /topic/cocina
+                messagingTemplate.convertAndSend("/topic/cocina/" + reserva.getEmpresa().getId(), payload);
             }
 
             reserva.setEstado(EstadoReserva.ACTIVA);

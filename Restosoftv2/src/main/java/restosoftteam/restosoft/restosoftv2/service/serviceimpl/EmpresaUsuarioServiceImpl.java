@@ -107,7 +107,6 @@ public class EmpresaUsuarioServiceImpl implements EmpresaUsuarioService {
                 .map(this::construirResponse)
                 .toList();
 
-        System.out.println(lista.size() + " clientes listado" + "La lista resultado es : " + lista.size());
         return lista;
     }
 

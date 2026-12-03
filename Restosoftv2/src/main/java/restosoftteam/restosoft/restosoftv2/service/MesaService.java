@@ -11,11 +11,11 @@ public interface MesaService {
 
     MesaResponse crearMesaConZonaReal(MesaRequest mesaRequest, Integer idZonaReal);
 
-    MesaResponse actualizarMesa (MesaRequest mesaRequest, Integer idMesa);
+    MesaResponse actualizarMesa (MesaRequest mesaRequest, Integer idMesa, Integer idEmpresa);
 
-    void intercambiarNumeroMesa (Integer idMesaA, Integer idMesaB);
+    void intercambiarNumeroMesa (Integer idMesaA, Integer idMesaB, Integer idEmpresa);
 
-    void intercambiarUbicacionMesa(Integer idMesaA, Integer idMesaB);
+    void intercambiarUbicacionMesa(Integer idMesaA, Integer idMesaB, Integer idEmpresa);
 
     List<MesaResponse> obtenerMesasPorEmpresa(Integer idEmpresa);
 }

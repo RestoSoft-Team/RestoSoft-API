@@ -11,7 +11,6 @@ import restosoftteam.restosoft.restosoftv2.service.RolService;
 
 import java.util.List;
 
-@CrossOrigin(origins = "*")
 @RestController
 @RequestMapping("/api/roles")
 @RequiredArgsConstructor

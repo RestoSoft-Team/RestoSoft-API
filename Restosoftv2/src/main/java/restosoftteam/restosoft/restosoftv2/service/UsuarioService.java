@@ -76,7 +76,11 @@ public interface UsuarioService {
 
     List<UsuarioCompletoResponse> listarClientes(Integer idEmpresa);
 
-    UsuarioResponse asignarCodigoBarras(Integer idUsuario, String codigo);
+    /**
+     * Asigna el código de barras del carné a un empleado de la empresa.
+     * El usuario debe pertenecer a la empresa del token (idEmpresa).
+     */
+    UsuarioResponse asignarCodigoBarras(Integer idEmpresa, Integer idUsuario, String codigo);
 
     UsuarioResponse actualizarCliente(Integer idEmpresa, Integer idUsuario, ClienteRequest request, MultipartFile imagen);
 

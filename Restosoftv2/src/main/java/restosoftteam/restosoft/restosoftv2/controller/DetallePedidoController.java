@@ -33,13 +33,13 @@ public class DetallePedidoController {
     }
 
     @PutMapping("/{idDetallePedido}")
-    public ResponseEntity<DetallePedidoResponse> actualizarDetallePedido(@Valid @RequestBody DetallePedidoRequest detallePedidoRequest, @PathVariable Integer idDetallePedido) {
-        return ResponseEntity.ok(detallePedidoService.update(detallePedidoRequest, idDetallePedido));
+    public ResponseEntity<DetallePedidoResponse> actualizarDetallePedido(@Valid @RequestBody DetallePedidoRequest detallePedidoRequest, @PathVariable Integer idDetallePedido, @IdEmpresa Integer idEmpresa) {
+        return ResponseEntity.ok(detallePedidoService.update(detallePedidoRequest, idDetallePedido, idEmpresa));
     }
 
     @DeleteMapping("/{idDetallePedido}")
-    public ResponseEntity<Void> eliminarDetallePedido(@PathVariable Integer idDetallePedido) {
-        detallePedidoService.deleteByid(idDetallePedido);
+    public ResponseEntity<Void> eliminarDetallePedido(@PathVariable Integer idDetallePedido, @IdEmpresa Integer idEmpresa) {
+        detallePedidoService.deleteByid(idDetallePedido, idEmpresa);
         return ResponseEntity.noContent().build();
     }
 

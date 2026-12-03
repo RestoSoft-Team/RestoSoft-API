@@ -23,12 +23,14 @@ public interface ReservaRepository extends JpaRepository<Reserva, Integer> {
             "AND r.hora BETWEEN :horaInicio AND :horaFin " +
             "AND (:idReserva IS NULL OR r.id <> :idReserva) " +
             "AND r.estado <> 'CANCELADA' " +
-            "AND r.estado <> 'FINALIZADA'")
+            "AND r.estado <> 'FINALIZADA' " +
+            "AND m.empresa.id = :idEmpresa")
     List<ReservaMesa> buscarMesasReservadas(
             @Param("fecha") LocalDate fecha,
             @Param("horaInicio") LocalTime horaInicio,
             @Param("horaFin") LocalTime horaFin,
-            @Param("idReserva") Integer idReserva
+            @Param("idReserva") Integer idReserva,
+            @Param("idEmpresa") Integer idEmpresa
     );
 
     @Query("SELECT r FROM Reserva r WHERE r.fecha = :hoy AND r.hora <= :ahora AND r.estado = :estado")

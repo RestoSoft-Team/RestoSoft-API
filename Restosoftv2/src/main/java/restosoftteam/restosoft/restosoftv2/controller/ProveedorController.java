@@ -13,7 +13,6 @@ import restosoftteam.restosoft.restosoftv2.service.ProveedorService;
 
 import java.util.List;
 
-@CrossOrigin(origins = "*")
 @RestController
 @RequestMapping("/api/proveedores")
 @RequiredArgsConstructor

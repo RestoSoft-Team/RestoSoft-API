@@ -46,7 +46,7 @@ public class ReservaServiceImpl implements ReservaService {
             throw new ValorInconsistenteException("No se ha seleccionado ninguna mesa.");
         }
 
-        validarDisponibilidadMesas(request.getFecha(),request.getHora(),idSmesas,null);
+        validarDisponibilidadMesas(request.getFecha(),request.getHora(),idSmesas,null,idEmpresa);
 
         Empresa empresa = empresaRepository.findById(idEmpresa)
                 .orElseThrow(() -> new RecursoNoEncontradoException("La empresa relacionada no existe."));
@@ -74,6 +74,12 @@ public class ReservaServiceImpl implements ReservaService {
         Reserva reserva = reservaRepository.findById(idReserva)
                 .orElseThrow(()-> new RecursoNoEncontradoException("La reserva que se intenta actualizar no existe."));
 
+        // La reserva debe pertenecer a la empresa del token (evita IDOR);
+        // no se reasigna la empresa de la reserva: se conserva la original.
+        if (idEmpresa != null && !reserva.getEmpresa().getId().equals(idEmpresa)) {
+            throw new RecursoNoEncontradoException("La reserva que se intenta actualizar no existe.");
+        }
+
         boolean cambioFecha = !reserva.getFecha().equals(request.getFecha());
 
         boolean cambioHora = !reserva.getHora().equals(request.getHora());
@@ -86,19 +92,16 @@ public class ReservaServiceImpl implements ReservaService {
                     request.getFecha(),
                     request.getHora(),
                     idSmesas,
-                    idReserva
+                    idReserva,
+                    idEmpresa
             );
 
         }
-
-        Empresa empresa = empresaRepository.findById(idEmpresa)
-                .orElseThrow(() -> new RecursoNoEncontradoException("La empresa relacionada no existe."));
 
         Usuario usuario = usuarioRepository.findById(request.getIdusuario())
                 .orElseThrow(() -> new RecursoNoEncontradoException("El usuario relacionado no existe."));
 
         reservaMapper.updateReservaFromDto(request,reserva);
-        reserva.setEmpresa(empresa);
         reserva.setUsuario(usuario);
         Reserva reservaGuardada = reservaRepository.save(reserva);
 
@@ -113,15 +116,27 @@ public class ReservaServiceImpl implements ReservaService {
 
     @Override
     @Transactional
-    public void delete(Integer idReserva){
+    public void delete(Integer idReserva, Integer idEmpresa) {
+        Reserva reserva = reservaRepository.findById(idReserva)
+                .orElseThrow(() -> new RecursoNoEncontradoException("La reserva que se intenta eliminar no existe."));
+
+        // La reserva debe pertenecer a la empresa del token (evita IDOR)
+        if (idEmpresa != null && !reserva.getEmpresa().getId().equals(idEmpresa)) {
+            throw new RecursoNoEncontradoException("La reserva que se intenta eliminar no existe.");
+        }
+
+        // Antes solo se borraban las ReservaMesa y la reserva quedaba como
+        // "fantasma" activa que bloqueaba disponibilidad: se elimina completa.
         reservaMesaService.deleteAllByReserva(idReserva);
+        reservaRepository.delete(reserva);
     }
 
     private void validarDisponibilidadMesas(
             LocalDate fecha,
             LocalTime hora,
             List<Integer> mesaIds,
-            Integer idReservaExcluir) {
+            Integer idReservaExcluir,
+            Integer idEmpresa) {
 
 
         LocalTime horaInicio = hora.minusHours(1).minusMinutes(30);
@@ -131,7 +146,8 @@ public class ReservaServiceImpl implements ReservaService {
                 fecha,
                 horaInicio,
                 horaFin,
-                idReservaExcluir
+                idReservaExcluir,
+                idEmpresa
         );
 
         Set<Integer> mesasOcupadas = reservasMesas.stream()

@@ -1,12 +1,18 @@
 package restosoftteam.restosoft.restosoftv2.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import restosoftteam.restosoft.restosoftv2.dto.response.ErrorResponse;
 import restosoftteam.restosoft.restosoftv2.exception.*;
 import restosoftteam.restosoft.restosoftv2.security.exception.JwtAuthenticationException;
@@ -17,6 +23,8 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(RecursoNoEncontradoException.class)
     public ResponseEntity<ErrorResponse> manejarRecursoNoEncontrado(
@@ -51,7 +59,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> manejarErroresGlobales(
             Exception ex, HttpServletRequest request) {
-        ex.printStackTrace();
+
+        log.error("Error inesperado en {} {}", request.getMethod(), request.getRequestURI(), ex);
+
         ErrorResponse error = ErrorResponse.builder()
                 .timestamp(LocalDateTime.now())
                 .status(HttpStatus.INTERNAL_SERVER_ERROR.value())
@@ -101,6 +111,103 @@ public class GlobalExceptionHandler {
                 .build();
 
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+    }
+
+    /**
+     * Validaciones por grupo (@Validated(OnCreate/OnUpdate)) en DTOs de multipart
+     * y validaciones de parámetros (@Validated en el controller): antes caían como 500.
+     */
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> manejarViolacionesConstraint(
+            ConstraintViolationException ex, HttpServletRequest request) {
+
+        Map<String, String> errores = new HashMap<>();
+
+        ex.getConstraintViolations().forEach(violation -> {
+            String campo = violation.getPropertyPath().toString();
+            errores.put(campo, violation.getMessage());
+        });
+
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(LocalDateTime.now())
+                .status(HttpStatus.BAD_REQUEST.value())
+                .error("Error de Validacion en los Datos")
+                .message("Los datos enviados en la peticion no cumplen con las condiciones requeridas.")
+                .path(request.getRequestURI())
+                .validations(errores)
+                .build();
+
+        return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+    }
+
+    /** JSON malformado o tipos incorrectos en el cuerpo de la petición. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> manejarJsonMalformado(
+            HttpMessageNotReadableException ex, HttpServletRequest request) {
+
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(LocalDateTime.now())
+                .status(HttpStatus.BAD_REQUEST.value())
+                .error("Cuerpo de la petición inválido")
+                .message("El cuerpo de la petición no es un JSON válido o no coincide con los tipos esperados.")
+                .path(request.getRequestURI())
+                .validations(null)
+                .build();
+
+        return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+    }
+
+    /** Parámetros de ruta o query con tipo incorrecto (ej. /{id} con texto en lugar de número). */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> manejarTipoIncorrecto(
+            MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(LocalDateTime.now())
+                .status(HttpStatus.BAD_REQUEST.value())
+                .error("Parámetro inválido")
+                .message("El parámetro '" + ex.getName()
+                        + "' no es del tipo esperado ("
+                        + (ex.getRequiredType() != null ? ex.getRequiredType().getSimpleName() : "desconocido")
+                        + ").")
+                .path(request.getRequestURI())
+                .validations(null)
+                .build();
+
+        return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+    }
+
+    /** Acceso denegado por reglas de rol en SecurityConfig o por lanzamiento explícito. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> manejarAccesoDenegado(
+            AccessDeniedException ex, HttpServletRequest request) {
+
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(LocalDateTime.now())
+                .status(HttpStatus.FORBIDDEN.value())
+                .error("Acceso denegado")
+                .message("No tiene permisos para realizar esta operación.")
+                .path(request.getRequestURI())
+                .build();
+
+        return new ResponseEntity<>(error, HttpStatus.FORBIDDEN);
+    }
+
+    /** Límite de peticiones por IP superado (login, wizard, kiosco). */
+    @ExceptionHandler(restosoftteam.restosoft.restosoftv2.exception.DemasiadasPeticionesException.class)
+    public ResponseEntity<ErrorResponse> manejarDemasiadasPeticiones(
+            restosoftteam.restosoft.restosoftv2.exception.DemasiadasPeticionesException ex,
+            HttpServletRequest request) {
+
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(LocalDateTime.now())
+                .status(HttpStatus.TOO_MANY_REQUESTS.value())
+                .error("Demasiadas peticiones")
+                .message(ex.getMessage())
+                .path(request.getRequestURI())
+                .build();
+
+        return new ResponseEntity<>(error, HttpStatus.TOO_MANY_REQUESTS);
     }
 
     @ExceptionHandler(CredencialesInvalidasException.class)
@@ -182,6 +289,5 @@ public class GlobalExceptionHandler {
 
         return new ResponseEntity<>(error, HttpStatus.UNAUTHORIZED);
     }
-
 
 }
