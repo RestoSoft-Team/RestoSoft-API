@@ -13,7 +13,6 @@ import restosoftteam.restosoft.restosoftv2.service.InsumoService;
 
 import java.util.List;
 
-@CrossOrigin(origins = "*", allowedHeaders = "*") // allowedHeaders="*" es vital para que acepte el header Authorization
 @RestController
 @RequestMapping("/api/insumos")
 @RequiredArgsConstructor

@@ -75,14 +75,15 @@ public class InsumoServiceImpl implements InsumoService {
     @Override
     @Transactional
     public InsumoResponse actualizar(Integer id, InsumoRequest request, Integer idEmpresa) {
-        Insumo insumo = insumoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Insumo no encontrado"));
+        // Solo se pueden actualizar insumos de la PROPIA empresa (antes se cargaba
+        // por id sin filtro y se reasignaba la empresa: secuestro de insumos ajenos).
+        Insumo insumo = insumoRepository.findByIdAndEmpresaId(id, idEmpresa)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Insumo no encontrado"));
 
         Empresa empresa = empresaRepository.findById(idEmpresa)
-                .orElseThrow(() -> new RuntimeException("Empresa no encontrada"));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada"));
 
         insumoMapper.updateEntityFromDto(request, insumo);
-        insumo.setEmpresa(empresa); // Forzamos la relación
         Insumo guardado = insumoRepository.save(insumo);
 
         // Lógica para actualizar el proveedor en la tabla intermedia

@@ -23,7 +23,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/usuarios")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class UsuarioController {
 
     private final UsuarioService usuarioService;
@@ -79,8 +78,6 @@ public class UsuarioController {
             @Parameter(hidden = true)
             @IdEmpresa Integer idEmpresa) {
 
-        System.out.println(idEmpresa + "Id empresa");
-
         return ResponseEntity.ok(usuarioService.listarClientes(idEmpresa));
     }
 
@@ -133,8 +130,11 @@ public class UsuarioController {
     }
     @PatchMapping("/{id}/codigo-barras")
     public ResponseEntity<UsuarioResponse> asignarCodigoBarras(
-            @PathVariable Integer id, @Valid @RequestBody CodigoBarrasRequest request) {
-        return ResponseEntity.ok(usuarioService.asignarCodigoBarras(id, request.getCodigoBarras()));
+            @Parameter(hidden = true)
+            @IdEmpresa Integer idEmpresa,
+            @PathVariable Integer id,
+            @Valid @RequestBody CodigoBarrasRequest request) {
+        return ResponseEntity.ok(usuarioService.asignarCodigoBarras(idEmpresa, id, request.getCodigoBarras()));
     }
 
 }

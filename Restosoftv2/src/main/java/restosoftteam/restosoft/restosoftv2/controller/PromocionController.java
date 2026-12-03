@@ -21,7 +21,10 @@ public class PromocionController {
     @PostMapping
     public ResponseEntity<PromocionResponse> crear(
             @Valid
-            @RequestBody PromocionRequest request) {
+            @RequestBody PromocionRequest request,
+            @IdEmpresa Integer idEmpresa) {
+        // La empresa se toma del JWT, no del body (spoofable)
+        request.setIdEmpresa(idEmpresa);
         return new ResponseEntity<>(service.save(request), HttpStatus.CREATED);
     }
 
@@ -29,19 +32,21 @@ public class PromocionController {
     public ResponseEntity<PromocionResponse> actualizar(
             @PathVariable Integer id,
             @Valid
-            @RequestBody PromocionRequest request) {
+            @RequestBody PromocionRequest request,
+            @IdEmpresa Integer idEmpresa) {
+        request.setIdEmpresa(idEmpresa);
         return ResponseEntity.ok(service.update(id, request));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminar(@PathVariable Integer id) {
-        service.delete(id);
+    public ResponseEntity<Void> eliminar(@PathVariable Integer id, @IdEmpresa Integer idEmpresa) {
+        service.delete(id, idEmpresa);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<PromocionResponse> obtener(@PathVariable Integer id) {
-        return ResponseEntity.ok(service.findById(id));
+    public ResponseEntity<PromocionResponse> obtener(@PathVariable Integer id, @IdEmpresa Integer idEmpresa) {
+        return ResponseEntity.ok(service.findById(id, idEmpresa));
     }
 
     @GetMapping
@@ -51,7 +56,7 @@ public class PromocionController {
     }
 
     @GetMapping("/vigentes")
-    public ResponseEntity<List<PromocionResponse>> listarVigentes() {
-        return ResponseEntity.ok(service.findVigentes());
+    public ResponseEntity<List<PromocionResponse>> listarVigentes(@IdEmpresa Integer idEmpresa) {
+        return ResponseEntity.ok(service.findVigentes(idEmpresa));
     }
 }

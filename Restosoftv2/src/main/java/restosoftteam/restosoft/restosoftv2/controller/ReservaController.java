@@ -39,8 +39,8 @@ public class ReservaController {
     }
 
     @DeleteMapping("/{idReserva}")
-    public ResponseEntity<Void> eliminarReserva(@PathVariable Integer idReserva) {
-        reservaService.delete(idReserva);
+    public ResponseEntity<Void> eliminarReserva(@PathVariable Integer idReserva, @IdEmpresa Integer idEmpresa) {
+        reservaService.delete(idReserva, idEmpresa);
         return ResponseEntity.noContent().build();
     }
 

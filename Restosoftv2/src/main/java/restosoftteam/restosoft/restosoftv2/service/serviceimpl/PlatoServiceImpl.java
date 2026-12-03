@@ -30,9 +30,16 @@ public class PlatoServiceImpl implements PlatoService {
     private final ArchivoStorageService archivoStorageService;
 
     @Override
-    public PlatoResponse findById(Integer id) {
-        return platoMapper.toResponse(platoRepository.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("El plato no se ha encontrado.")));
+    public PlatoResponse findById(Integer id, Integer idEmpresa) {
+        Plato plato = platoRepository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("El plato no se ha encontrado."));
+
+        // El plato debe pertenecer a la empresa del token (evita IDOR)
+        if (idEmpresa != null && !plato.getEmpresa().getId().equals(idEmpresa)) {
+            throw new RecursoNoEncontradoException("El plato no se ha encontrado.");
+        }
+
+        return platoMapper.toResponse(plato);
     }
 
     @Override
@@ -47,14 +54,20 @@ public class PlatoServiceImpl implements PlatoService {
         Plato plato = platoRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("El plato que se intenta actualizar no existe."));
 
-        Empresa empresa = empresaRepository.findById(idEmpresa)
-                .orElseThrow(() -> new RecursoNoEncontradoException("La empresa relacionada no existe."));
+        // El plato debe pertenecer a la empresa del token (evita IDOR);
+        // no se reasigna la empresa del plato: se conserva la original.
+        if (idEmpresa != null && !plato.getEmpresa().getId().equals(idEmpresa)) {
+            throw new RecursoNoEncontradoException("El plato que se intenta actualizar no existe.");
+        }
 
+        // La categoria debe pertenecer a la misma empresa del plato
         PlatoCategoria platoCategoria = platoCategoriaRepository.findById(request.getIdcategoria())
                 .orElseThrow(() -> new RecursoNoEncontradoException("La categoria del plato relacionada no existe."));
+        if (!platoCategoria.getIdempresa().getId().equals(idEmpresa)) {
+            throw new RecursoNoEncontradoException("La categoria del plato relacionada no existe.");
+        }
 
         platoMapper.updateEntityFromDto(request, plato);
-        plato.setEmpresa(empresa);
         plato.setCategoria(platoCategoria);
 
         if (imagen != null && !imagen.isEmpty()) {
@@ -100,9 +113,14 @@ public class PlatoServiceImpl implements PlatoService {
 
     @Override
     @Transactional
-    public void delete(Integer id) {
+    public void delete(Integer id, Integer idEmpresa) {
         Plato plato = platoRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("El plato que se intenta eliminar no existe."));
+
+        // El plato debe pertenecer a la empresa del token (evita IDOR)
+        if (idEmpresa != null && !plato.getEmpresa().getId().equals(idEmpresa)) {
+            throw new RecursoNoEncontradoException("El plato que se intenta eliminar no existe.");
+        }
 
         if (plato.getImagenUrl() != null && !plato.getImagenUrl().equals("default-plate.png")) {
             archivoStorageService.eliminarImagen(plato.getImagenUrl());

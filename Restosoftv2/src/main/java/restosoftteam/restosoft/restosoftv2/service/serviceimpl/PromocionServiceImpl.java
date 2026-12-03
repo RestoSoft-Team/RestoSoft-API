@@ -37,13 +37,9 @@ public class PromocionServiceImpl implements PromocionService {
         promocion.setIdempresa(empresa);
         promocion.setEstado(request.getEstado() != null ? request.getEstado() : "ACTIVA");
 
-        // Asignar platos desde el request
-        if (request.getIdsPlatos() != null && !request.getIdsPlatos().isEmpty()) {
-            List<Plato> platos = platoRepository.findAllById(request.getIdsPlatos());
-            promocion.setPlatos(platos);
-        } else {
-            promocion.setPlatos(new ArrayList<>());
-        }
+        // Asignar platos desde el request, verificando que pertenecen a la empresa
+        // (antes se podían cruzar platos de otras empresas en la promoción)
+        asignarPlatosValidados(promocion, request);
 
         promocion = promocionRepository.save(promocion);
         return buildResponse(promocion);
@@ -55,18 +51,18 @@ public class PromocionServiceImpl implements PromocionService {
         Promocion promocion = promocionRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Promoción no encontrada"));
 
+        // La promoción debe pertenecer a la empresa del token (evita IDOR)
+        if (request.getIdEmpresa() != null && !promocion.getIdempresa().getId().equals(request.getIdEmpresa())) {
+            throw new RecursoNoEncontradoException("Promoción no encontrada");
+        }
+
         mapper.updateEntityFromDto(request, promocion);
         if (request.getEstado() != null) {
             promocion.setEstado(request.getEstado());
         }
 
-        // Actualizar platos
-        if (request.getIdsPlatos() != null) {
-            List<Plato> platos = platoRepository.findAllById(request.getIdsPlatos());
-            promocion.setPlatos(platos);
-        } else {
-            promocion.setPlatos(new ArrayList<>());
-        }
+        // Actualizar platos validando pertenencia a la empresa
+        asignarPlatosValidados(promocion, request);
 
         promocion = promocionRepository.save(promocion);
         return buildResponse(promocion);
@@ -74,18 +70,45 @@ public class PromocionServiceImpl implements PromocionService {
 
     @Override
     @Transactional
-    public void delete(Integer id) {
-        if (!promocionRepository.existsById(id)) {
+    public void delete(Integer id, Integer idEmpresa) {
+        Promocion promocion = promocionRepository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Promoción no encontrada"));
+
+        // La promoción debe pertenecer a la empresa del token (evita IDOR)
+        if (idEmpresa != null && !promocion.getIdempresa().getId().equals(idEmpresa)) {
             throw new RecursoNoEncontradoException("Promoción no encontrada");
         }
-        promocionRepository.deleteById(id);
+        promocionRepository.delete(promocion);
     }
 
     @Override
-    public PromocionResponse findById(Integer id) {
+    public PromocionResponse findById(Integer id, Integer idEmpresa) {
         Promocion promocion = promocionRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Promoción no encontrada"));
+
+        if (idEmpresa != null && !promocion.getIdempresa().getId().equals(idEmpresa)) {
+            throw new RecursoNoEncontradoException("Promoción no encontrada");
+        }
         return buildResponse(promocion);
+    }
+
+    /**
+     * Asigna los platos de la promoción verificando que cada plato
+     * pertenezca a la empresa de la promoción.
+     */
+    private void asignarPlatosValidados(Promocion promocion, PromocionRequest request) {
+        if (request.getIdsPlatos() != null && !request.getIdsPlatos().isEmpty()) {
+            List<Plato> platos = platoRepository.findAllById(request.getIdsPlatos());
+            boolean ajeno = platos.stream()
+                    .anyMatch(p -> p.getEmpresa() == null
+                            || !p.getEmpresa().getId().equals(request.getIdEmpresa()));
+            if (ajeno) {
+                throw new RecursoNoEncontradoException("Uno de los platos indicados no pertenece a la empresa.");
+            }
+            promocion.setPlatos(platos);
+        } else {
+            promocion.setPlatos(new ArrayList<>());
+        }
     }
 
     @Override
@@ -97,9 +120,11 @@ public class PromocionServiceImpl implements PromocionService {
     }
 
     @Override
-    public List<PromocionResponse> findVigentes() {
+    public List<PromocionResponse> findVigentes(Integer idEmpresa) {
         return promocionRepository.findPromocionesVigentes()
                 .stream()
+                .filter(p -> idEmpresa == null
+                        || (p.getIdempresa() != null && p.getIdempresa().getId().equals(idEmpresa)))
                 .map(this::buildResponse)
                 .collect(Collectors.toList());
     }

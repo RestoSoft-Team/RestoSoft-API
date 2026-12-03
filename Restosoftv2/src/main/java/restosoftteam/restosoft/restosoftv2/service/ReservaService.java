@@ -9,7 +9,7 @@ import java.util.List;
 public interface ReservaService {
     ReservaMesaResponse save(ReservaRequest request, List<Integer> idSmesas,Integer idEmpresa);
     ReservaMesaResponse update(ReservaRequest request, Integer idReserva, List<Integer> idSmesas,Integer idEmpresa);
-    void delete(Integer idReserva);
+    void delete(Integer idReserva, Integer idEmpresa);
 
 
 }

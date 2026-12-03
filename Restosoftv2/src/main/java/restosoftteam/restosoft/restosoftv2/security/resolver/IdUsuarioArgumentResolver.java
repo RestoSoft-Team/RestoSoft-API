@@ -5,7 +5,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.support.WebDataBinderFactory;
-import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
@@ -13,6 +12,11 @@ import restosoftteam.restosoft.restosoftv2.security.annotation.IdUsuario;
 import restosoftteam.restosoft.restosoftv2.security.exception.JwtAuthenticationException;
 import restosoftteam.restosoft.restosoftv2.security.model.UsuarioAutenticado;
 
+/**
+ * Resuelve el idUsuario EXCLUSIVAMENTE desde el JWT.
+ * No se acepta el header "idusuario" enviado por el cliente: permitía
+ * operar con la identidad de otro usuario (IDOR).
+ */
 @Component
 public class IdUsuarioArgumentResolver implements HandlerMethodArgumentResolver {
 
@@ -29,43 +33,28 @@ public class IdUsuarioArgumentResolver implements HandlerMethodArgumentResolver 
             NativeWebRequest webRequest,
             WebDataBinderFactory binderFactory) {
 
-        try {
-            String headerUsuarioId = webRequest.getHeader("idusuario");
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
 
-            if (headerUsuarioId != null && !headerUsuarioId.isBlank()) {
-                try {
-                    return Integer.parseInt(headerUsuarioId);
-                } catch (NumberFormatException e) {
-                    throw new IllegalArgumentException(
-                            "El header 'idusuario' debe ser un número válido."
-                    );
-                }
-            }
+        if (authentication == null
+                || !(authentication.getPrincipal() instanceof UsuarioAutenticado usuario)) {
 
-            Authentication authentication =
-                    SecurityContextHolder.getContext().getAuthentication();
+            throw new JwtAuthenticationException(
+                    "No existe un usuario autenticado."
+            );
 
-            System.out.println(">>> DEBUG AUTH: " + authentication);
-            System.out.println(">>> DEBUG PRINCIPAL: "
-                    + (authentication != null ? authentication.getPrincipal() : "NULL"));
-
-            if (!(authentication.getPrincipal() instanceof UsuarioAutenticado usuario)) {
-                throw new JwtAuthenticationException(
-                        "No existe un usuario autenticado."
-                );
-            }
-
-            if (usuario.getUsuarioId() == null) {
-                throw new JwtAuthenticationException(
-                        "El usuario autenticado no tiene un ID de usuario asociado en el token."
-                );
-            }
-
-            return usuario.getUsuarioId();
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            throw e;
         }
+
+        if (usuario.getUsuarioId() == null) {
+
+            throw new JwtAuthenticationException(
+                    "El usuario autenticado no tiene un ID de usuario asociado en el token."
+            );
+
+        }
+
+        return usuario.getUsuarioId();
+
     }
+
 }

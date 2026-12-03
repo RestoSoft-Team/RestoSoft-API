@@ -54,20 +54,24 @@ public class MesaServiceImpl implements MesaService {
         mesa.setZona(zona);
         mesa.setEmpresa(empresa);
 
-        System.out.println("Guardando mesa en zona: " + mesa.getZona().getId());
-
         return mesaMapper.toResponse(mesaRepository.save(mesa));
     }
 
     @Override
-    public MesaResponse actualizarMesa(MesaRequest mesaRequest, Integer idMesa) {
+    public MesaResponse actualizarMesa(MesaRequest mesaRequest, Integer idMesa, Integer idEmpresa) {
 
         Mesa mesaExistente = mesaRepository.findById(idMesa)
                 .orElseThrow(() -> new RuntimeException("Mesa no encontrada con ID: " + idMesa));
 
+        // La mesa debe pertenecer a la empresa del token (evita IDOR)
+        if (idEmpresa != null && !mesaExistente.getEmpresa().getId().equals(idEmpresa)) {
+            throw new RuntimeException("Mesa no encontrada con ID: " + idMesa);
+        }
+
+        // La unicidad se valida contra la empresa del token, no contra el body
         boolean verificarNumeroMesa = mesaRepository.existsBynumeroMesaAndEmpresa_IdAndIdNot(
                 mesaRequest.getNumeroMesa(),
-                mesaRequest.getIdempresa(),
+                idEmpresa,
                 idMesa
         );
 
@@ -85,7 +89,7 @@ public class MesaServiceImpl implements MesaService {
 
     @Override
     @Transactional
-    public void intercambiarNumeroMesa(Integer idMesaA, Integer idMesaB) {
+    public void intercambiarNumeroMesa(Integer idMesaA, Integer idMesaB, Integer idEmpresa) {
         List<Mesa> mesas = mesaRepository.findAllById(List.of(idMesaA,idMesaB));
 
         if(mesas.size() != 2){
@@ -94,6 +98,12 @@ public class MesaServiceImpl implements MesaService {
 
         Mesa mesaA = mesas.stream().filter(m -> m.getId().equals(idMesaA)).findFirst().get();
         Mesa mesaB = mesas.stream().filter(m -> m.getId().equals(idMesaB)).findFirst().get();
+
+        // Ambas mesas deben pertenecer a la empresa del token (evita IDOR)
+        if (idEmpresa != null && (!mesaA.getEmpresa().getId().equals(idEmpresa)
+                || !mesaB.getEmpresa().getId().equals(idEmpresa))) {
+            throw new RuntimeException("Mesas no encontradas");
+        }
 
         if(!mesaA.getEmpresa().getId().equals(mesaB.getEmpresa().getId())){
             throw new RuntimeException("No puedes intercambiar mesas de diferentes empresas");
@@ -123,7 +133,7 @@ public class MesaServiceImpl implements MesaService {
 
     @Override
     @Transactional
-    public void intercambiarUbicacionMesa(Integer idMesaA, Integer idMesaB) {
+    public void intercambiarUbicacionMesa(Integer idMesaA, Integer idMesaB, Integer idEmpresa) {
         List<Mesa> mesas = mesaRepository.findAllById(List.of(idMesaA,idMesaB));
 
         if(mesas.size() != 2){
@@ -132,6 +142,12 @@ public class MesaServiceImpl implements MesaService {
 
         Mesa mesaA = mesas.stream().filter(m -> m.getId().equals(idMesaA)).findFirst().get();
         Mesa mesaB = mesas.stream().filter(m -> m.getId().equals(idMesaB)).findFirst().get();
+
+        // Ambas mesas deben pertenecer a la empresa del token (evita IDOR)
+        if (idEmpresa != null && (!mesaA.getEmpresa().getId().equals(idEmpresa)
+                || !mesaB.getEmpresa().getId().equals(idEmpresa))) {
+            throw new RuntimeException("Mesas no encontradas");
+        }
 
         if(!mesaA.getEmpresa().getId().equals(mesaB.getEmpresa().getId())){
             throw new RuntimeException("No puedes intercambiar mesas de diferentes empresas");

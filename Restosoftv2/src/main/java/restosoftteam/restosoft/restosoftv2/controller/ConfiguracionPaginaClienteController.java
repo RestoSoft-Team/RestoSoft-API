@@ -33,13 +33,6 @@ ConfiguracionPaginaClienteController {
     @GetMapping("/empresa/{nombreEmpresa}")
     public ResponseEntity<ConfiguracionPaginaClienteResponse> obtenerConfiguracionPorNombreEmpresa(
             @PathVariable String nombreEmpresa) {
-        System.out.println("obtenerConfiguracionPorNombreEmpresa: " + nombreEmpresa);
-        System.out.println("obtenerConfiguracionPorNombreEmpresa: " + nombreEmpresa);
-        System.out.println("obtenerConfiguracionPorNombreEmpresa: " + nombreEmpresa);
-        System.out.println("obtenerConfiguracionPorNombreEmpresa: " + nombreEmpresa);
-        System.out.println("obtenerConfiguracionPorNombreEmpresa: " + nombreEmpresa);
-
-
         return ResponseEntity.ok(
                 configuracionPaginaClienteService.findByEmpresaNombre(nombreEmpresa)
         );
