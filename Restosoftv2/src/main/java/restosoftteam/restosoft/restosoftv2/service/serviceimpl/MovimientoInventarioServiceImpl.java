@@ -49,8 +49,9 @@ public class MovimientoInventarioServiceImpl implements MovimientoInventarioServ
                 .orElseThrow(() -> new RuntimeException("Empresa no encontrada"));
         movimiento.setEmpresa(empresa);
 
-        // 3. Buscamos el insumo y lo seteamos
-        Insumo insumo = insumoRepository.findById(request.getIdInsumo())
+        // 3. Buscamos el insumo con lock pesimista y validando que pertenezca
+        //    a la empresa del token (antes se alteraba el stock de insumos ajenos)
+        Insumo insumo = insumoRepository.findByIdAndEmpresaIdForUpdate(request.getIdInsumo(), idEmpresa)
                 .orElseThrow(() -> new RuntimeException("Insumo no encontrado"));
         movimiento.setInsumo(insumo);
 

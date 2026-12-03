@@ -21,8 +21,8 @@ public class PlatoController {
     private final PlatoService platoService;
 
     @GetMapping("/{idPlato}")
-    public ResponseEntity<PlatoResponse> obtenerPorId(@PathVariable Integer idPlato) {
-        return ResponseEntity.ok(platoService.findById(idPlato));
+    public ResponseEntity<PlatoResponse> obtenerPorId(@PathVariable Integer idPlato, @IdEmpresa Integer idEmpresa) {
+        return ResponseEntity.ok(platoService.findById(idPlato, idEmpresa));
     }
 
     @GetMapping
@@ -48,8 +48,8 @@ public class PlatoController {
     }
 
     @DeleteMapping("/{idPlato}")
-    public ResponseEntity<Void> eliminarPlato(@PathVariable Integer idPlato) {
-        platoService.delete(idPlato);
+    public ResponseEntity<Void> eliminarPlato(@PathVariable Integer idPlato, @IdEmpresa Integer idEmpresa) {
+        platoService.delete(idPlato, idEmpresa);
         return ResponseEntity.noContent().build();
     }
 }

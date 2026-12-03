@@ -1,6 +1,8 @@
 package restosoftteam.restosoft.restosoftv2.service.serviceimpl;
 
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import restosoftteam.restosoft.restosoftv2.dto.request.CierreCajaRequest;
@@ -24,6 +26,8 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class CierreCajaServiceImpl implements CierreCajaService {
 
+    private static final Logger log = LoggerFactory.getLogger(CierreCajaServiceImpl.class);
+
     private final CierreCajaRepository repository;
     private final VentaRepository ventaRepository;
     private final CompraRepository compraRepository;
@@ -31,6 +35,14 @@ public class CierreCajaServiceImpl implements CierreCajaService {
     private final PromocionRepository promocionRepository;
     private final UsuarioRepository usuarioRepository;
     private final EmpresaRepository empresaRepository;
+
+    /** Totales del día calculados desde datos reales del servidor. */
+    private record TotalesDia(
+            BigDecimal ingresosEfectivo,
+            BigDecimal ingresosTarjeta,
+            BigDecimal propinas,
+            BigDecimal gastos) {
+    }
 
     @Override
     @Transactional
@@ -40,16 +52,32 @@ public class CierreCajaServiceImpl implements CierreCajaService {
         Empresa empresa = empresaRepository.findById(request.getIdEmpresa())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empresa no encontrada"));
 
+        if (request.getApertura() == null || request.getApertura().compareTo(BigDecimal.ZERO) < 0) {
+            throw new restosoftteam.restosoft.restosoftv2.exception.ValorInconsistenteException(
+                    "La apertura de caja es obligatoria y no puede ser negativa.");
+        }
+
+        // Ingresos, propinas y gastos se RECALCULAN desde las ventas/compras reales del día.
+        // Antes se aceptaban los montos enviados por el cliente: el balance de caja
+        // era falsificable desde el frontend.
+        TotalesDia totales = calcularTotalesDelDia(request.getIdEmpresa(), request.getFecha());
+
+        BigDecimal balanceFinal = request.getApertura()
+                .add(totales.ingresosEfectivo())
+                .add(totales.ingresosTarjeta())
+                .add(totales.propinas())
+                .subtract(totales.gastos());
+
         Optional<CierreCaja> existing = repository.findByEmpresa_IdAndFecha(request.getIdEmpresa(), request.getFecha());
         CierreCaja cierre;
         if (existing.isPresent()) {
             cierre = existing.get();
             cierre.setApertura(request.getApertura());
-            cierre.setIngresosEfectivo(request.getIngresosEfectivo());
-            cierre.setIngresosTarjeta(request.getIngresosTarjeta());
-            cierre.setPropinas(request.getPropinas());
-            cierre.setGastos(request.getGastos());
-            cierre.setBalanceFinal(request.getBalanceFinal());
+            cierre.setIngresosEfectivo(totales.ingresosEfectivo());
+            cierre.setIngresosTarjeta(totales.ingresosTarjeta());
+            cierre.setPropinas(totales.propinas());
+            cierre.setGastos(totales.gastos());
+            cierre.setBalanceFinal(balanceFinal);
             cierre.setObservaciones(request.getObservaciones());
             cierre.setEstado(request.getEstado());
             cierre.setUsuario(usuario);
@@ -57,11 +85,11 @@ public class CierreCajaServiceImpl implements CierreCajaService {
             cierre = CierreCaja.builder()
                     .fecha(request.getFecha())
                     .apertura(request.getApertura())
-                    .ingresosEfectivo(request.getIngresosEfectivo())
-                    .ingresosTarjeta(request.getIngresosTarjeta())
-                    .propinas(request.getPropinas())
-                    .gastos(request.getGastos())
-                    .balanceFinal(request.getBalanceFinal())
+                    .ingresosEfectivo(totales.ingresosEfectivo())
+                    .ingresosTarjeta(totales.ingresosTarjeta())
+                    .propinas(totales.propinas())
+                    .gastos(totales.gastos())
+                    .balanceFinal(balanceFinal)
                     .observaciones(request.getObservaciones())
                     .estado(request.getEstado())
                     .usuario(usuario)
@@ -89,10 +117,55 @@ public class CierreCajaServiceImpl implements CierreCajaService {
 
     @Override
     public CierreCajaResponse obtenerResumenDiario(Integer idEmpresa, LocalDate fecha) {
+        TotalesDia totales = calcularTotalesDelDia(idEmpresa, fecha);
+
+        // Apertura y estado se toman del cierre ya registrado (si existe)
+        BigDecimal apertura = BigDecimal.valueOf(200000.00);
+        String observaciones = "";
+        String estado = "ABIERTA";
+        Integer idCierre = null;
+
+        Optional<CierreCaja> existing = repository.findByEmpresa_IdAndFecha(idEmpresa, fecha);
+        if (existing.isPresent()) {
+            apertura = existing.get().getApertura();
+            observaciones = existing.get().getObservaciones();
+            estado = existing.get().getEstado();
+            idCierre = existing.get().getId();
+        }
+
+        BigDecimal balanceFinal = apertura
+                .add(totales.ingresosEfectivo())
+                .add(totales.ingresosTarjeta())
+                .add(totales.propinas())
+                .subtract(totales.gastos());
+
+        return CierreCajaResponse.builder()
+                .id(idCierre)
+                .fecha(fecha)
+                .apertura(apertura)
+                .ingresosEfectivo(totales.ingresosEfectivo())
+                .ingresosTarjeta(totales.ingresosTarjeta())
+                .propinas(totales.propinas())
+                .gastos(totales.gastos())
+                .balanceFinal(balanceFinal)
+                .observaciones(observaciones)
+                .estado(estado)
+                .idUsuario(1) // Default Admin
+                .nombreUsuario("Administrador")
+                .idEmpresa(idEmpresa)
+                .build();
+    }
+
+    /**
+     * Calcula ingresos por método de pago, propinas y gastos del día
+     * desde las ventas y compras REALES registradas en base de datos.
+     * Compartido por el resumen diario y el registro/actualización del cierre.
+     */
+    private TotalesDia calcularTotalesDelDia(Integer idEmpresa, LocalDate fecha) {
         Instant inicio = fecha.atStartOfDay(ZoneId.systemDefault()).toInstant();
         Instant fin = fecha.atTime(LocalTime.MAX).atZone(ZoneId.systemDefault()).toInstant();
 
-        // 1. Obtener Ventas del día
+        // 1. Ventas del día de ESTA empresa
         List<Venta> ventas = ventaRepository.findByFechaBetween(inicio, fin).stream()
                 .filter(v -> v.getIdempresa().getId().equals(idEmpresa))
                 .collect(Collectors.toList());
@@ -101,8 +174,11 @@ public class CierreCajaServiceImpl implements CierreCajaService {
         BigDecimal ingresosTarjeta = BigDecimal.ZERO;
         BigDecimal totalPropinas = BigDecimal.ZERO;
 
-        // Obtener promociones vigentes para calcular el subtotal correcto de cada plato
-        List<Promocion> promos = promocionRepository.findPromocionesVigentes();
+        // Promociones vigentes FILTRADAS por empresa (antes mezclaban descuentos
+        // de otras empresas y distorsionaban el cálculo de propinas)
+        List<Promocion> promos = promocionRepository.findPromocionesVigentes().stream()
+                .filter(p -> p.getEmpresa() != null && p.getEmpresa().getId().equals(idEmpresa))
+                .collect(Collectors.toList());
 
         for (Venta v : ventas) {
             // Clasificar método de pago
@@ -124,13 +200,12 @@ public class CierreCajaServiceImpl implements CierreCajaService {
                 ingresosEfectivo = ingresosEfectivo.add(v.getValorTotal());
             }
 
-            // Calcular Propina = ValorTotal - (Subtotal con descuento + Impuesto)
+            // Propina = ValorTotal - (Subtotal con descuento + Impuesto)
             try {
                 List<DetallePedido> detalles = detallePedidoRepository.findAllByPedido_Id(v.getIdpedido().getId());
                 BigDecimal subtotalConPromo = BigDecimal.ZERO;
                 for (DetallePedido dp : detalles) {
                     BigDecimal precioItem = dp.getPrecioUnitario();
-                    // Buscar si hay promoción activa para este plato
                     for (Promocion promo : promos) {
                         if (promo.getPlatos().contains(dp.getPlato())) {
                             precioItem = precioItem.subtract(promo.getValorDescuento());
@@ -151,51 +226,18 @@ public class CierreCajaServiceImpl implements CierreCajaService {
                     totalPropinas = totalPropinas.add(propinaVenta);
                 }
             } catch (Exception e) {
-                // Si falla por alguna razón (por ejemplo, pedido sin detalles), asumir propina 0 para esta venta
-                System.err.println("Error al calcular propina para venta ID: " + v.getId() + " - " + e.getMessage());
+                // Pedido sin detalles u otra inconsistencia: propina 0 para esta venta
+                log.warn("No se pudo calcular la propina de la venta {}: {}", v.getId(), e.getMessage());
             }
         }
 
-        // 2. Obtener Gastos (Compras del día)
-        List<Compra> compras = compraRepository.findByFechaBetween(inicio, fin).stream()
+        // 2. Gastos = compras del día de ESTA empresa
+        BigDecimal totalGastos = compraRepository.findByFechaBetween(inicio, fin).stream()
                 .filter(c -> c.getIdempresa().getId().equals(idEmpresa))
-                .collect(Collectors.toList());
-
-        BigDecimal totalGastos = compras.stream()
                 .map(Compra::getTotalCompra)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // 3. Obtener apertura si ya existe registro, o usar default de 200,000
-        BigDecimal apertura = BigDecimal.valueOf(200000.00);
-        String observaciones = "";
-        String estado = "ABIERTA";
-        Integer idCierre = null;
-
-        Optional<CierreCaja> existing = repository.findByEmpresa_IdAndFecha(idEmpresa, fecha);
-        if (existing.isPresent()) {
-            apertura = existing.get().getApertura();
-            observaciones = existing.get().getObservaciones();
-            estado = existing.get().getEstado();
-            idCierre = existing.get().getId();
-        }
-
-        BigDecimal balanceFinal = apertura.add(ingresosEfectivo).add(ingresosTarjeta).add(totalPropinas).subtract(totalGastos);
-
-        return CierreCajaResponse.builder()
-                .id(idCierre)
-                .fecha(fecha)
-                .apertura(apertura)
-                .ingresosEfectivo(ingresosEfectivo)
-                .ingresosTarjeta(ingresosTarjeta)
-                .propinas(totalPropinas)
-                .gastos(totalGastos)
-                .balanceFinal(balanceFinal)
-                .observaciones(observaciones)
-                .estado(estado)
-                .idUsuario(1) // Default Admin
-                .nombreUsuario("Administrador")
-                .idEmpresa(idEmpresa)
-                .build();
+        return new TotalesDia(ingresosEfectivo, ingresosTarjeta, totalPropinas, totalGastos);
     }
 
     private CierreCajaResponse mapToResponse(CierreCaja entity) {

@@ -9,6 +9,7 @@ import restosoftteam.restosoft.restosoftv2.dto.response.PedidoResponse;
 import restosoftteam.restosoft.restosoftv2.enums.EstadoMesa;
 import restosoftteam.restosoft.restosoftv2.exception.RecursoNoEncontradoException;
 import restosoftteam.restosoft.restosoftv2.exception.RegistroYaExistenteException;
+import restosoftteam.restosoft.restosoftv2.exception.ValorInconsistenteException;
 import restosoftteam.restosoft.restosoftv2.mapper.DetallePedidoMapper;
 import restosoftteam.restosoft.restosoftv2.mapper.PedidoMapper;
 import restosoftteam.restosoft.restosoftv2.model.*;
@@ -44,11 +45,25 @@ public class PedidoServiceImpl implements PedidoService {
     private final EmailService emailService;
     private final VentaRepository ventaRepository;
     private final MetodoPagoRepository metodoPagoRepository;
+    private final EmpresaUsuarioRepository empresaUsuarioRepository;
+
+    /**
+     * Carga el pedido y verifica que pertenezca a la empresa del token.
+     * Sin este check, cualquier usuario autenticado podía leer/editar pedidos
+     * de otra empresa solo con el id (IDOR).
+     */
+    private Pedido obtenerPedidoDeEmpresa(Integer idPedido, Integer idEmpresa) {
+        Pedido pedido = pedidoRepository.findById(idPedido)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Pedido no encontrado"));
+        if (idEmpresa != null && !pedido.getEmpresa().getId().equals(idEmpresa)) {
+            throw new RecursoNoEncontradoException("El pedido no pertenece a la empresa");
+        }
+        return pedido;
+    }
 
     @Override
-    public PedidoResponse findById(Integer id) {
-        Pedido pedido = pedidoRepository.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("El pedido no se ha encontrado"));
+    public PedidoResponse findById(Integer id, Integer idEmpresa) {
+        Pedido pedido = obtenerPedidoDeEmpresa(id, idEmpresa);
         return pedidoMapper.toResponse(pedido);
     }
 
@@ -109,6 +124,11 @@ public class PedidoServiceImpl implements PedidoService {
             Mesa mesa = mesaRepository.findById(idMesa)
                     .orElseThrow(() -> new RecursoNoEncontradoException("La mesa con ID " + idMesa + " no se ha encontrado."));
 
+            // La mesa debe pertenecer a la empresa del pedido
+            if (!mesa.getEmpresa().getId().equals(idEmpresa)) {
+                throw new RecursoNoEncontradoException("La mesa con ID " + idMesa + " no pertenece a la empresa.");
+            }
+
             if (mesa.getEstado() == EstadoMesa.OCUPADA) {
                 throw new RegistroYaExistenteException("La Mesa " + mesa.getNumeroMesa() + " ya está ocupada.");
             }
@@ -132,6 +152,12 @@ public class PedidoServiceImpl implements PedidoService {
         for (Integer idUsu : request.getIdUsuarios()) {
             Usuario usuario = usuarioRepository.findById(idUsu)
                     .orElseThrow(() -> new RecursoNoEncontradoException("El usuario con ID " + idUsu + " no se ha encontrado."));
+
+            // El mesero asignado debe pertenecer a la empresa del pedido (relación empresa_usuario)
+            if (!empresaUsuarioRepository.existsByUsuarioIdAndEmpresaId(idUsu, idEmpresa)) {
+                throw new RecursoNoEncontradoException("El usuario con ID " + idUsu + " no pertenece a la empresa.");
+            }
+
             PedidoUsuario pu = new PedidoUsuario();
             pu.setPedido(pedido);
             pu.setUsuario(usuario);
@@ -152,13 +178,18 @@ public class PedidoServiceImpl implements PedidoService {
                 dp.setPedido(pedido);
                 dp.setPlato(plato);
                 dp.setCantidad(dr.getCantidad());
-                dp.setPrecioUnitario(dr.getPrecioUnitario());
 
-                BigDecimal subtotal = dr.getPrecioUnitario().multiply(BigDecimal.valueOf(dr.getCantidad()));
+                // El precio se toma SIEMPRE del catálogo (fuente de verdad).
+                // Antes se aceptaba el precio del request: se podían crear pedidos
+                // con precio 0.01 independiente del valor real del plato.
+                BigDecimal precioReal = plato.getPrecio();
+                dp.setPrecioUnitario(precioReal);
+
+                BigDecimal subtotal = precioReal.multiply(BigDecimal.valueOf(dr.getCantidad()));
                 Map<String, Object> item = new HashMap<>();
                 item.put("cantidad", dr.getCantidad());
                 item.put("nombre", plato.getNombre());
-                item.put("precio", dr.getPrecioUnitario());
+                item.put("precio", precioReal);
                 item.put("subtotal", subtotal);
                 itemsParaEmail.add(item);
                 total = total.add(subtotal);
@@ -180,6 +211,8 @@ public class PedidoServiceImpl implements PedidoService {
         final String emailCliente = request.getEmailCliente();
         final String emailEmpresa = empresa.getEmail();
         final Integer pedidoIdFinal = pedido.getId();
+        // Tópico WebSocket por empresa: antes todos los restaurantes compartían /topic/cocina
+        final Integer idEmpresaWs = empresa.getId();
         final String meseroFinal = meserosAsignados.stream().map(pu -> pu.getUsuario().getNombres()).collect(Collectors.joining(", "));
         final String mesaFinal = mesasAsignadas.stream().map(m -> m.getMesa().getNumeroMesa()).collect(Collectors.joining(", "));
         final List<Map<String, Object>> itemsFinal = itemsParaEmail;
@@ -192,7 +225,7 @@ public class PedidoServiceImpl implements PedidoService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                messagingTemplate.convertAndSend("/topic/cocina", payload);
+                messagingTemplate.convertAndSend("/topic/cocina/" + idEmpresaWs, payload);
 
                 emailService.enviarTicketPedido(
                         emailCliente,
@@ -212,23 +245,17 @@ public class PedidoServiceImpl implements PedidoService {
     @Override
     @Transactional
     public PedidoResponse update(PedidoRequest request, Integer id, Integer idEmpresa) {
-        Pedido pedido = pedidoRepository.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("El pedido que se intentar actualizar no se ha encontrado."));
-
-        Empresa empresa = empresaRepository.findById(idEmpresa)
-                .orElseThrow(() -> new RecursoNoEncontradoException("La empresa relacionada al pedido no se ha encontrado."));
+        Pedido pedido = obtenerPedidoDeEmpresa(id, idEmpresa);
 
         pedidoMapper.updateEntityFromDto(request, pedido);
-        pedido.setEmpresa(empresa);
 
         return pedidoMapper.toResponse(pedidoRepository.save(pedido));
     }
 
     @Override
     @Transactional
-    public void delete(Integer id) {
-        Pedido pedido = pedidoRepository.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("El pedido que se intenta eliminar no se ha encontrado."));
+    public void delete(Integer id, Integer idEmpresa) {
+        Pedido pedido = obtenerPedidoDeEmpresa(id, idEmpresa);
         pedidoRepository.delete(pedido);
     }
 
@@ -283,8 +310,7 @@ public class PedidoServiceImpl implements PedidoService {
     @Override
     @Transactional
     public void enviarTicketPedido(Integer idPedido, Integer idEmpresa) {
-        Pedido pedido = pedidoRepository.findById(idPedido)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Pedido no encontrado"));
+        Pedido pedido = obtenerPedidoDeEmpresa(idPedido, idEmpresa);
 
         if (pedido.getEmailCliente() == null || pedido.getEmailCliente().trim().isEmpty()) {
             throw new RecursoNoEncontradoException("El pedido no tiene un correo de cliente registrado.");
@@ -319,8 +345,12 @@ public class PedidoServiceImpl implements PedidoService {
     @Override
     @Transactional
     public void pagarPedidoDividido(Integer idPedido, List<Map<String, Object>> divisiones, Integer idEmpresa) {
-        Pedido pedido = pedidoRepository.findById(idPedido)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Pedido no encontrado"));
+        Pedido pedido = obtenerPedidoDeEmpresa(idPedido, idEmpresa);
+
+        // Idempotencia: no emitir una segunda factura si el pedido ya está pagado
+        if ("PAGADO".equalsIgnoreCase(pedido.getEstado())) {
+            throw new ValorInconsistenteException("El pedido ya se encuentra pagado.");
+        }
 
         if (pedido.getEmailCliente() == null || pedido.getEmailCliente().trim().isEmpty()) {
             throw new RecursoNoEncontradoException("El pedido no tiene un correo de cliente registrado.");
@@ -358,8 +388,12 @@ public class PedidoServiceImpl implements PedidoService {
     @Override
     @Transactional
     public void procesarPago(Integer idPedido, String tipoPago, List<Map<String, Object>> metodosPago, Integer idEmpresa) {
-        Pedido pedido = pedidoRepository.findById(idPedido)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Pedido no encontrado"));
+        Pedido pedido = obtenerPedidoDeEmpresa(idPedido, idEmpresa);
+
+        // Idempotencia: un pedido ya pagado no genera una segunda venta
+        if ("PAGADO".equalsIgnoreCase(pedido.getEstado())) {
+            throw new ValorInconsistenteException("El pedido ya se encuentra pagado.");
+        }
 
         pedido.setEstado("PAGADO");
         pedido.setTipoPago(tipoPago);
@@ -406,7 +440,15 @@ public class PedidoServiceImpl implements PedidoService {
         for (Map<String, Object> mpMap : metodosPago) {
             Object idObj = mpMap.get("idMetodoPago");
             if (idObj != null) {
-                Integer idMetodo = (Integer) idObj;
+                // Cast seguro: JSON puede traer Integer, Long o String
+                Integer idMetodo;
+                try {
+                    idMetodo = (idObj instanceof Number numero)
+                            ? numero.intValue()
+                            : Integer.parseInt(idObj.toString().trim());
+                } catch (NumberFormatException e) {
+                    throw new ValorInconsistenteException("El idMetodoPago debe ser un número válido.");
+                }
                 metodoPagoRepository.findById(idMetodo).ifPresent(metodos::add);
             }
         }
@@ -470,6 +512,9 @@ public class PedidoServiceImpl implements PedidoService {
             mesaRepository.save(mesa);
         }
 
+        // Tópico WebSocket por empresa: antes todos los restaurantes compartían /topic/cocina
+        final Integer idEmpresaWs = pedido.getEmpresa().getId();
+
         Map<String, String> payloadCocina = new HashMap<>();
         payloadCocina.put("tipo", "PEDIDO_CANCELADO");
         payloadCocina.put("idPedido", pedido.getId().toString());
@@ -477,7 +522,7 @@ public class PedidoServiceImpl implements PedidoService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                messagingTemplate.convertAndSend("/topic/cocina", payloadCocina);
+                messagingTemplate.convertAndSend("/topic/cocina/" + idEmpresaWs, payloadCocina);
             }
         });
     }

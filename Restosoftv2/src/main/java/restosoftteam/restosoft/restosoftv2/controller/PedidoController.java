@@ -22,8 +22,8 @@ public class PedidoController {
     private final PedidoService pedidoService;
 
     @GetMapping("/{id}")
-    public ResponseEntity<PedidoResponse> obtenerPorId(@PathVariable Integer id){
-        return ResponseEntity.ok(pedidoService.findById(id));
+    public ResponseEntity<PedidoResponse> obtenerPorId(@PathVariable Integer id, @IdEmpresa Integer idEmpresa){
+        return ResponseEntity.ok(pedidoService.findById(id, idEmpresa));
     }
 
     @GetMapping
@@ -47,8 +47,8 @@ public class PedidoController {
     }
 
     @DeleteMapping("/{idPedido}")
-    public ResponseEntity<Void> eliminarPedido(@PathVariable Integer idPedido){
-        pedidoService.delete(idPedido);
+    public ResponseEntity<Void> eliminarPedido(@PathVariable Integer idPedido, @IdEmpresa Integer idEmpresa){
+        pedidoService.delete(idPedido, idEmpresa);
         return ResponseEntity.noContent().build();
     }
 

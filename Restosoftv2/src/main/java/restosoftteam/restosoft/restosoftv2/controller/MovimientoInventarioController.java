@@ -12,7 +12,6 @@ import restosoftteam.restosoft.restosoftv2.service.MovimientoInventarioService;
 
 import java.util.List;
 
-@CrossOrigin(origins = "*")
 @RestController
 @RequestMapping("/api/movimientos")
 @RequiredArgsConstructor
@@ -30,7 +29,6 @@ public class MovimientoInventarioController {
     public ResponseEntity<MovimientoInventarioResponse> registrarMovimiento(
             @RequestBody MovimientoInventarioRequest request,
             @Parameter(hidden = true) @IdEmpresa Integer idEmpresa) {
-        System.out.println("salidas" + request);
         return new ResponseEntity<>(movimientoService.crear(request, idEmpresa), HttpStatus.CREATED);
     }
 }

@@ -9,7 +9,6 @@ import restosoftteam.restosoft.restosoftv2.service.IAService;
 import java.util.HashMap;
 import java.util.Map;
 
-@CrossOrigin(origins = "*")
 @RestController
 @RequestMapping("/api/zonas")
 @RequiredArgsConstructor
