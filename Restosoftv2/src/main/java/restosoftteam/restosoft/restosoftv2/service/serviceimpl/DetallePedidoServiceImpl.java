@@ -71,7 +71,10 @@ public class DetallePedidoServiceImpl implements DetallePedidoService {
         detallePedido.setPlato(plato);
         detallePedido.setPedido(pedido);
         detallePedido.setCantidad(request.getCantidad());
-        detallePedido.setPrecioUnitario(request.getPrecioUnitario());
+        // El precio SIEMPRE sale del catálogo: el cliente no define precios (anti-fraude).
+        // Antes se aceptaba el precioUnitario del request y se podía registrar un plato de
+        // $50.000 a $1 y luego liquidarlo así en la venta.
+        detallePedido.setPrecioUnitario(plato.getPrecio());
 
         for (int i = 0; i < request.getCantidad(); i++) {
             UnidadPreparacion unidad = new UnidadPreparacion();
@@ -106,6 +109,9 @@ public class DetallePedidoServiceImpl implements DetallePedidoService {
 
         pedidoRepository.save(pedido);
 
+        // Tópico WebSocket por empresa: antes todos los restaurantes compartían /topic/cocina
+        final Integer idEmpresaWs = pedido.getEmpresa().getId();
+
         Map<String, String> payload = new HashMap<>();
         payload.put("tipo", "PRODUCTO_AGREGADO");
         payload.put("idPedido", pedido.getId().toString());
@@ -113,7 +119,7 @@ public class DetallePedidoServiceImpl implements DetallePedidoService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                messagingTemplate.convertAndSend("/topic/cocina", payload);
+                messagingTemplate.convertAndSend("/topic/cocina/" + idEmpresaWs, payload);
             }
         });
 
@@ -134,16 +140,22 @@ public class DetallePedidoServiceImpl implements DetallePedidoService {
 
     @Override
     @Transactional
-    public DetallePedidoResponse update(DetallePedidoRequest request, Integer id) {
+    public DetallePedidoResponse update(DetallePedidoRequest request, Integer id, Integer idEmpresa) {
         DetallePedido detallePedido = detallePedidoRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("El detalle pedido no se ha encontrado"));
+
+        // El detalle debe pertenecer a la empresa del token (evita IDOR)
+        if (idEmpresa != null
+                && !detallePedido.getPedido().getEmpresa().getId().equals(idEmpresa)) {
+            throw new RecursoNoEncontradoException("El detalle pedido no se ha encontrado");
+        }
 
         if (request.getCantidad() != null) {
             detallePedido.setCantidad(request.getCantidad());
         }
-        if (request.getPrecioUnitario() != null) {
-            detallePedido.setPrecioUnitario(request.getPrecioUnitario());
-        }
+        // El precio del detalle NO se modifica desde el cliente: se fijó desde el
+        // catálogo al crear el detalle. Aceptarlo aquí permitía liquidar un pedido
+        // con precios falsos.
 
         return detallePedidoMapper.toResponse(detallePedidoRepository.save(detallePedido));
     }
@@ -161,11 +173,21 @@ public class DetallePedidoServiceImpl implements DetallePedidoService {
 
     @Override
     @Transactional
-    public void deleteByid(Integer id) {
+    public void deleteByid(Integer id, Integer idEmpresa) {
         boolean existeDetallePedido = detallePedidoRepository.existsById(id);
         if (!existeDetallePedido) {
             throw new RecursoNoEncontradoException("El detalle pedido no se ha encontrado");
         }
+
+        DetallePedido detallePedido = detallePedidoRepository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("El detalle pedido no se ha encontrado"));
+
+        // El detalle debe pertenecer a la empresa del token (evita IDOR)
+        if (idEmpresa != null
+                && !detallePedido.getPedido().getEmpresa().getId().equals(idEmpresa)) {
+            throw new RecursoNoEncontradoException("El detalle pedido no se ha encontrado");
+        }
+
         detallePedidoRepository.deleteById(id);
     }
 
@@ -227,6 +249,9 @@ public class DetallePedidoServiceImpl implements DetallePedidoService {
 
         String nombrePlato = unidad.getDetallePedido().getPlato().getNombre();
 
+        // Tópico WebSocket por empresa: antes todos los restaurantes compartían /topic/cocina
+        final Integer idEmpresaWs = pedido.getEmpresa().getId();
+
         Map<String, String> payloadCocina = new HashMap<>();
         payloadCocina.put("tipo", "ESTADO_ACTUALIZADO");
         payloadCocina.put("idPedido", pedido.getId().toString());
@@ -238,7 +263,7 @@ public class DetallePedidoServiceImpl implements DetallePedidoService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                messagingTemplate.convertAndSend("/topic/cocina", payloadCocina);
+                messagingTemplate.convertAndSend("/topic/cocina/" + idEmpresaWs, payloadCocina);
 
                 if ("LISTO".equals(estado)) {
                     Map<String, String> payloadNotif = new HashMap<>();
@@ -248,7 +273,7 @@ public class DetallePedidoServiceImpl implements DetallePedidoService {
                     payloadNotif.put("mesa", nombreMesa != null ? nombreMesa : "N/A");
                     payloadNotif.put("plato", nombrePlato != null ? nombrePlato : "Plato");
 
-                    messagingTemplate.convertAndSend("/topic/notificaciones", payloadNotif);
+                    messagingTemplate.convertAndSend("/topic/notificaciones/" + idEmpresaWs, payloadNotif);
                 }
             }
         });

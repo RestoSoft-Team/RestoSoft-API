@@ -11,7 +11,6 @@ import restosoftteam.restosoft.restosoftv2.service.InsumoCategoriaService;
 
 import java.util.List;
 
-@CrossOrigin(origins = "*")
 @RestController
 @RequestMapping("/api/v1/categoria-insumo")
 @RequiredArgsConstructor

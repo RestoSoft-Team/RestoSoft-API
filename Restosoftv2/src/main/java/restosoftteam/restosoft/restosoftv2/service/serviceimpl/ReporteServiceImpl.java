@@ -10,7 +10,7 @@ import restosoftteam.restosoft.restosoftv2.service.ReporteService;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -27,8 +27,11 @@ public class ReporteServiceImpl implements ReporteService {
     public List<ReporteAsistenciaResponse> reporteAsistenciaEmpleados(
             Integer idEmpresa, LocalDate inicio, LocalDate fin) {
 
-        Instant inicioInstant = inicio.atStartOfDay().toInstant(ZoneOffset.UTC);
-        Instant finInstant = fin.atTime(23, 59, 59).toInstant(ZoneOffset.UTC);
+        // Zona del servidor (Colombia): con UTC los cortes de día quedaban
+        // desplazados 5 horas y las jornadas nocturnas se contaban en el día siguiente.
+        ZoneId zona = ZoneId.systemDefault();
+        Instant inicioInstant = inicio.atStartOfDay(zona).toInstant();
+        Instant finInstant = fin.atTime(23, 59, 59).atZone(zona).toInstant();
 
         List<Asistencia> asistencias = asistenciaRepository
                 .findByIdempresaIdAndFechaEntradaBetween(idEmpresa, inicioInstant, finInstant);

@@ -29,6 +29,11 @@ public class RegistroWizardServiceImpl implements RegistroWizardService {
     @Transactional
     public void registrarTodo(RegistroWizardRequest request, MultipartFile imagenAdmin) {
 
+        // El estado de la empresa lo define SIEMPRE el servidor: el wizard es público
+        // y con el estado que llegaba del cliente se podían crear empresas con
+        // estados arbitrarios que luego bloqueaban incluso al propio administrador.
+        request.getEmpresa().setEstado("ACTIVO");
+
         EmpresaResponse empresaGuardada = empresaService.save(request.getEmpresa());
         Integer idEmpresa = empresaGuardada.getId();
 

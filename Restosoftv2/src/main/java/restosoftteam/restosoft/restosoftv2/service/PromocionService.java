@@ -7,8 +7,8 @@ import java.util.List;
 public interface PromocionService {
     PromocionResponse save(PromocionRequest request);
     PromocionResponse update(Integer id, PromocionRequest request);
-    void delete(Integer id);
-    PromocionResponse findById(Integer id);
+    void delete(Integer id, Integer idEmpresa);
+    PromocionResponse findById(Integer id, Integer idEmpresa);
     List<PromocionResponse> findAllByEmpresa(Integer idEmpresa);
-    List<PromocionResponse> findVigentes();
+    List<PromocionResponse> findVigentes(Integer idEmpresa);
 }

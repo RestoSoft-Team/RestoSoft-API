@@ -96,6 +96,13 @@ public class UsuarioServiceImpl implements UsuarioService {
         Usuario usuario = usuarioRepository.findById(idUsuario)
                 .orElseThrow(() -> new RecursoNoEncontradoException("El cliente no existe."));
 
+        // El cliente debe estar vinculado a la empresa del token (evita IDOR:
+        // antes se podía cambiar email/contraseña de usuarios de otras empresas)
+        if (idEmpresa != null
+                && !empresaUsuarioRepository.existsByUsuarioIdAndEmpresaId(idUsuario, idEmpresa)) {
+            throw new RecursoNoEncontradoException("El cliente no existe.");
+        }
+
         if (!usuario.getEmail().equals(request.getEmail())
                 && usuarioRepository.existsByEmail(request.getEmail())) {
             throw new RegistroYaExistenteException("Ya existe un usuario registrado con el correo: " + request.getEmail());
@@ -219,6 +226,12 @@ public class UsuarioServiceImpl implements UsuarioService {
                                 "El usuario no existe."
                         )
                 );
+
+        // El empleado debe estar vinculado a la empresa del token (evita IDOR)
+        if (idEmpresa != null
+                && !empresaUsuarioRepository.existsByUsuarioIdAndEmpresaId(idUsuario, idEmpresa)) {
+            throw new RecursoNoEncontradoException("El usuario no existe.");
+        }
 
         if (!usuario.getEmail().equals(request.getEmail())
                 && usuarioRepository.existsByEmail(request.getEmail())) {
@@ -351,9 +364,17 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     @Override
-    public UsuarioResponse asignarCodigoBarras(Integer idUsuario, String codigo) {
+    public UsuarioResponse asignarCodigoBarras(Integer idEmpresa, Integer idUsuario, String codigo) {
         Usuario usuario = usuarioRepository.findById(idUsuario)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado: " + idUsuario));
+
+        // El empleado debe pertenecer a la empresa del token (evita IDOR:
+        // antes un administrador podía sobreescribir el carné de empleados
+        // de OTRAS empresas, que es lo que se escanea en su kiosco).
+        if (idEmpresa != null
+                && !empresaUsuarioRepository.existsByUsuarioIdAndEmpresaId(idUsuario, idEmpresa)) {
+            throw new RecursoNoEncontradoException("Usuario no encontrado: " + idUsuario);
+        }
 
         if (usuarioRepository.existsByCodigoBarras(codigo)) {
             throw new RegistroYaExistenteException("Ese código de barras ya está asignado a otro usuario.");

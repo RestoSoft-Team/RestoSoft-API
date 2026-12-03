@@ -6,9 +6,9 @@ import restosoftteam.restosoft.restosoftv2.dto.response.PlatoResponse;
 import java.util.List;
 
 public interface PlatoService {
-    PlatoResponse findById(Integer id);
+    PlatoResponse findById(Integer id, Integer idEmpresa);
     List<PlatoResponse> findAllByEmpresaId(Integer idEmpresa);
     PlatoResponse update(PlatoRequest request, Integer id, MultipartFile imagen, Integer idEmpresa);
     PlatoResponse save(PlatoRequest request, Integer idEmpresa, MultipartFile imagen);
-    void delete(Integer id);
+    void delete(Integer id, Integer idEmpresa);
 }

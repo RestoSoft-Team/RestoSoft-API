@@ -10,6 +10,7 @@ import lombok.Setter;
 public class MarcarAsistenciaRequest {
 
     @NotBlank(message = "El código de barras es obligatorio.")
+    @Size(max = 64, message = "El código de barras no puede superar 64 caracteres.")
     private String codigoBarras;
 
     @NotNull(message = "La empresa es obligatoria.")

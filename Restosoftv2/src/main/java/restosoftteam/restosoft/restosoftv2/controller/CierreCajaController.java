@@ -1,6 +1,7 @@
 package restosoftteam.restosoft.restosoftv2.controller;
 
 import io.swagger.v3.oas.annotations.Parameter;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import restosoftteam.restosoft.restosoftv2.dto.request.CierreCajaRequest;
 import restosoftteam.restosoft.restosoftv2.dto.response.CierreCajaResponse;
 import restosoftteam.restosoft.restosoftv2.security.annotation.IdEmpresa;
+import restosoftteam.restosoft.restosoftv2.security.annotation.IdUsuario;
 import restosoftteam.restosoft.restosoftv2.service.CierreCajaService;
 
 import java.time.LocalDate;
@@ -21,7 +23,15 @@ public class CierreCajaController {
     private final CierreCajaService service;
 
     @PostMapping
-    public ResponseEntity<CierreCajaResponse> registrarOActualizar(@RequestBody CierreCajaRequest request) {
+    public ResponseEntity<CierreCajaResponse> registrarOActualizar(
+            @Valid @RequestBody CierreCajaRequest request,
+            @IdEmpresa Integer idEmpresa,
+            @IdUsuario Integer idUsuario) {
+
+        // La identidad responsable se toma del JWT, no del body (spoofable)
+        request.setIdEmpresa(idEmpresa);
+        request.setIdUsuario(idUsuario);
+
         return ResponseEntity.status(HttpStatus.CREATED).body(service.registrarOActualizarCierre(request));
     }
 
