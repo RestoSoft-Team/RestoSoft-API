@@ -1,1 +1,4 @@
 .idea/
+
+# Secretos locales de docker compose: JAMÁS subirlos al repositorio.
+.env

@@ -1,5 +1,6 @@
 package restosoftteam.restosoft.restosoftv2.security.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -28,19 +29,39 @@ public class SecurityConfig {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
 
+    // Orígenes del frontend permitidos para CORS, separados por coma y SIN
+    // barra final. En despliegue se definen con la variable de entorno
+    // RESTOSOFT_CORS_ORIGINS sin tocar código (Docker, Render, etc.):
+    //   RESTOSOFT_CORS_ORIGINS=https://restosoft.vercel.app,http://localhost:5500
+    // Sin la variable (desarrollo local) quedan los orígenes de siempre.
+    private static final List<String> ORIGENES_POR_DEFECTO = List.of(
+            "http://127.0.0.1:5500", "http://localhost:5500",
+            "http://127.0.0.1:5501", "http://localhost:5501",
+            "http://127.0.0.1:3000", "http://localhost:3000"
+    );
+
+    @Value("${restosoft.cors.origins:}")
+    private String corsOrigins;
+
+    private List<String> origenesCors() {
+        if (corsOrigins == null || corsOrigins.isBlank()) {
+            return ORIGENES_POR_DEFECTO;
+        }
+        return Arrays.stream(corsOrigins.split(","))
+                .map(String::trim)
+                .filter(origen -> !origen.isEmpty())
+                .toList();
+    }
+
     // 1. CONFIGURACIÓN CORS GLOBAL (Para que VS Code Live Server funcione)
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
         // Los orígenes NO llevan slash final (con "/" nunca coinciden).
-        // En producción agregar aquí el dominio real del frontend (ej. https://restosoft.vercel.app).
-        configuration.setAllowedOrigins(List.of(
-                "http://127.0.0.1:5500",
-                "http://localhost:5500",
-                "http://127.0.0.1:5501",
-                "http://localhost:3000"
-        ));
+        // En producción se configura la variable RESTOSOFT_CORS_ORIGINS
+        // (ver arriba); sin ella valen los orígenes de desarrollo.
+        configuration.setAllowedOrigins(origenesCors());
 
         // Permitir todos los métodos (GET, POST, PUT, DELETE, OPTIONS)
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
