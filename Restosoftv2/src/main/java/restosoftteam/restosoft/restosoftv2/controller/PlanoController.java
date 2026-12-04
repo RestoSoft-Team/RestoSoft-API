@@ -1,6 +1,7 @@
 package restosoftteam.restosoft.restosoftv2.controller;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -16,10 +17,14 @@ public class PlanoController {
 
     private final IAService iaService;
 
+    @Value("${server.url}")
+    private String serverUrl;
+
     @PostMapping("/upload-plano")
     public ResponseEntity<?> subirYAnalizarPlano(@RequestParam("imagen") MultipartFile imagen) {
         try {
-            String urlPlanoGuardado = "http://localhost:8080/uploads/plano_temp.jpg";
+
+            String urlPlanoGuardado = String.format("%s/uploads/plano_temp.jpg", serverUrl);
 
             String jsonMesas = iaService.analizarImagenPlanoGemini(imagen);
 
