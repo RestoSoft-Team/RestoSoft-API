@@ -58,9 +58,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             jwtService.validarToken(token);
             claims = jwtService.obtenerClaims(token);
 
-        } catch (TokenExpiradoException |
-                 TokenInvalidoException |
-                 JwtAuthenticationException e) {
+        } catch (JwtAuthenticationException e) {
 
             escribirRespuestaNoAutorizada(response, e.getMessage());
             return;

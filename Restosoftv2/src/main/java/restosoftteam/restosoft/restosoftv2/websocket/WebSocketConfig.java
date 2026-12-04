@@ -52,10 +52,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws-restosoft")
-                // Orígenes explícitos: con "*" cualquier sitio web podía abrir un
-                // WebSocket hacia la API desde el navegador del usuario.
-                // En producción se configura RESTOSOFT_CORS_ORIGINS.
-                .setAllowedOriginPatterns(origenesCors())
+           .setAllowedOriginPatterns(origenesCors().toArray(new String[0]))
                 .withSockJS();
     }
 
