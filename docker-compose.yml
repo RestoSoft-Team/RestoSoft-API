@@ -1,0 +1,80 @@
+# ============================================================================
+# RestoSoft - probar el BACKEND en local con Docker (MySQL 8.4 + Spring Boot)
+# Va en la raíz del repo, junto al Dockerfile.
+#
+#   cp .env.example .env      # y rellenar los secretos
+#   docker compose up -d --build
+#
+# Swagger:  http://localhost:8080/swagger-ui/index.html
+# Parada:   docker compose down          (los datos quedan en volúmenes)
+# Borrado:  docker compose down -v        (¡BORRA la base de datos!)
+#
+# OJO: .env contiene secretos y está ignorado en .gitignore: jamás subirlo.
+# ============================================================================
+
+name: restosoft
+
+services:
+
+  # ------------------------------------------------------------- MySQL 8.4 --
+  mysql:
+    image: mysql:8.4
+    container_name: restosoft-mysql
+    restart: unless-stopped
+    environment:
+      TZ: America/Bogota
+      MYSQL_DATABASE: restosoft
+      MYSQL_USER: ${DB_USER:-restosoft}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Falta MYSQL_ROOT_PASSWORD en .env}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    # MySQL queda SOLO en la red interna de compose. Para conectar Workbench
+    # desde el host, descomenta esto y usa 127.0.0.1:3306:
+    # ports:
+    #   - "127.0.0.1:3306:3306"
+
+  # --------------------------------------------- Backend Spring Boot (Java 21)
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: restosoft-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      TZ: America/Bogota
+      # Dentro de la red de compose el host de la BD es el NOMBRE del
+      # servicio "mysql" (localhost aquí sería el propio backend).
+      DB_URL: "jdbc:mysql://mysql:3306/restosoft?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota"
+      DB_USER: ${DB_USER:-restosoft}
+      DB_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env}
+      JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      EMAIL_ADDRESS: ${EMAIL_ADDRESS:-}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD:-}
+      SERVER_URL: ${SERVER_URL:-http://localhost:8080}
+      # Orígenes del frontend para CORS, separados por coma. VACÍO = los de
+      # desarrollo (5500/5501/3000). Ejemplo:
+      #   RESTOSOFT_CORS_ORIGINS=https://restosoft.vercel.app,http://localhost:5500
+      RESTOSOFT_CORS_ORIGINS: ${RESTOSOFT_CORS_ORIGINS:-}
+    ports:
+      - "8080:8080"
+    volumes:
+      # Imágenes del plano: sobreviven a recrear el contenedor.
+      - uploads-data:/app/uploads
+
+volumes:
+  mysql-data:    # datos de la base de datos
+  uploads-data:  # imágenes subidas (plano del restaurante)

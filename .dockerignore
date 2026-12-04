@@ -1,0 +1,11 @@
+# No entra en la imagen de Docker: build más rápido y sin basura/secretos.
+.git
+.gitignore
+.env
+.idea
+docker-compose.yml
+render.yaml
+README.md
+Restosoftv2/target
+Restosoftv2/uploads
+*.log

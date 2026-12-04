@@ -1,0 +1,46 @@
+# ============================================================================
+# Definición del backend de RestoSoft para Render (https://render.com).
+#
+# Uso (una sola vez):
+#   1. En Render: New -> Blueprint -> conecta el repo RestoSoft-API.
+#   2. Render lee este archivo y pide los valores de las variables marcadas
+#      con sync: false (se crean/pegan en el dashboard; jamás van en el repo).
+#
+# Después, cada push a main redespliega automáticamente.
+# (También se puede crear el servicio a mano: New -> Web Service; ver guía.)
+# ============================================================================
+
+services:
+  - type: web
+    name: restosoft-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: ohio          # la región más cercana a Colombia
+    autoDeploy: true
+    envVars:
+      - key: TZ
+        value: America/Bogota
+      # Conexión a la base de datos MySQL/TiDB (ver paso 1 de la guía).
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      # Correo emisor (Gmail + App Password).
+      - key: EMAIL_ADDRESS
+        sync: false
+      - key: EMAIL_PASSWORD
+        sync: false
+      # URL pública del backend: https://restosoft-api.onrender.com
+      - key: SERVER_URL
+        sync: false
+      # Orígenes del frontend para CORS, separados por coma y sin barra
+      # final. Ej: https://restosoft.vercel.app,http://localhost:5500
+      - key: RESTOSOFT_CORS_ORIGINS
+        sync: false
