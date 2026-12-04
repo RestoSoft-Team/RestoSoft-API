@@ -11,6 +11,8 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 import restosoftteam.restosoft.restosoftv2.security.annotation.IdUsuario;
 import restosoftteam.restosoft.restosoftv2.security.exception.JwtAuthenticationException;
 import restosoftteam.restosoft.restosoftv2.security.model.UsuarioAutenticado;
+import org.springframework.web.context.request.NativeWebRequest;
+
 
 /**
  * Resuelve el idUsuario EXCLUSIVAMENTE desde el JWT.

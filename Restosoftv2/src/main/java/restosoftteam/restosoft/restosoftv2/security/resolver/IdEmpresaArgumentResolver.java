@@ -11,12 +11,8 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 import restosoftteam.restosoft.restosoftv2.security.annotation.IdEmpresa;
 import restosoftteam.restosoft.restosoftv2.security.exception.JwtAuthenticationException;
 import restosoftteam.restosoft.restosoftv2.security.model.UsuarioAutenticado;
+import org.springframework.web.context.request.NativeWebRequest;
 
-/**
- * Resuelve el idEmpresa EXCLUSIVAMENTE desde el JWT.
- * No se aceptan headers enviados por el cliente ("idempresa"): eso permitía
- * suplantar la empresa y acceder a datos de terceros (fuga multi-tenant).
- */
 @Component
 public class IdEmpresaArgumentResolver implements HandlerMethodArgumentResolver {
 

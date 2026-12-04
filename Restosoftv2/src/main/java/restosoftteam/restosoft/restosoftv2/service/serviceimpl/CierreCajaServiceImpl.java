@@ -177,7 +177,7 @@ public class CierreCajaServiceImpl implements CierreCajaService {
         // Promociones vigentes FILTRADAS por empresa (antes mezclaban descuentos
         // de otras empresas y distorsionaban el cálculo de propinas)
         List<Promocion> promos = promocionRepository.findPromocionesVigentes().stream()
-                .filter(p -> p.getEmpresa() != null && p.getEmpresa().getId().equals(idEmpresa))
+                .filter(p -> p.getIdempresa() != null && p.getIdempresa().getId().equals(idEmpresa))
                 .collect(Collectors.toList());
 
         for (Venta v : ventas) {
